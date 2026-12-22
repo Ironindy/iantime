@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HHBL 종료 시간 계산기</title>
+<meta name="claude:search" content="사이클 훈련 트랙 한 바퀴 거리와 평균 속도로 예상 종료 시각을 계산하는 모바일용 계산기입니다. 시작 시간 기준 계산과 현재 진행 거리 기준 계산 두 가지 탭이 있고, 랩별 통과 예상 시각을 보여 줍니다. 기다리는 가족을 위한 ETA 계산기.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--sub:#667085;--line:#e3e6eb;--ac:#0b7a4b;--acbg:#e3f4ec;--actx:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101317;--card:#1a1f26;--tx:#eef1f5;--sub:#9aa4b2;--line:#2a313b;--ac:#34c78a;--acbg:#12392a;--actx:#06210f}}
+:root[data-theme="dark"]{--bg:#101317;--card:#1a1f26;--tx:#eef1f5;--sub:#9aa4b2;--line:#2a313b;--ac:#34c78a;--acbg:#12392a;--actx:#06210f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;padding:16px;max-width:520px;margin:0 auto}
+h1{font-size:20px;margin:6px 0 14px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;padding:12px 6px;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:12px;font-size:15px;font-weight:600}
+.tabs button.on{background:var(--ac);color:var(--actx);border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--sub);margin:10px 0 6px}
+label:first-child{margin-top:0}
+input{width:100%;font-size:20px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx)}
+.row{display:flex;gap:8px}.row>div{flex:1}
+.laps{display:flex;gap:6px}
+.laps button{flex:1;padding:12px 0;font-size:16px;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
+.laps button.on{background:var(--ac);color:var(--actx);border-color:var(--ac)}
+.now{margin-top:6px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font-size:14px}
+.big{text-align:center;background:var(--acbg);border-color:transparent}
+.big .t{font-size:46px;font-weight:800;color:var(--ac);line-height:1.1}
+.big .s{font-size:14px;color:var(--sub);margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:16px}
+td{padding:9px 4px;border-top:1px solid var(--line)}
+tr:first-child td{border-top:0}
+td:last-child{text-align:right;font-weight:700}
+td small{color:var(--sub);font-weight:400}
+.note{font-size:12px;color:var(--sub);text-align:center}
+.hide{display:none}
+</style>
+</head>
+<body>
+<h1>🚴 HHBL 종료 시간 계산기</h1>
+
+<div class="tabs">
+  <button id="tA" class="on">시작 시간 기준</button>
+  <button id="tB">현재 진행 기준</button>
+</div>
+
+<div class="card">
+  <label>목표 (랩 수)</label>
+  <div class="laps" id="laps"></div>
+  <div class="row">
+    <div><label>목표 거리 (km)</label><input id="target" type="number" inputmode="decimal" step="0.1"></div>
+    <div><label>1랩 거리 (km)</label><input id="lapLen" type="number" inputmode="decimal" step="0.1" value="23.4"></div>
+  </div>
+  <label>평균 속도 (km/h)</label>
+  <input id="speed" type="number" inputmode="decimal" step="0.1" value="30">
+
+  <div id="modeA">
+    <label>훈련 시작 시간</label>
+    <input id="start" type="time">
+    <button class="now" data-fill="start">현재시간</button>
+  </div>
+  <div id="modeB" class="hide">
+    <label>현재까지 탄 거리 (km)</label>
+    <input id="done" type="number" inputmode="decimal" step="0.1" value="0">
+    <label>기준시간</label>
+    <input id="nowT" type="time">
+    <button class="now" data-fill="nowT">현재시간</button>
+  </div>
+</div>
+
+<div class="card big">
+  <div class="s">예상 종료 시간</div>
+  <div class="t" id="end">--:--</div>
+  <div class="s" id="sub"></div>
+</div>
+
+<div class="card"><table id="tbl"></table></div>
+<div class="note">남은 시간은 평균 속도 기준 추정치입니다.</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let mode='A';
+function hhmm(d){return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function parse(v){if(!v)return null;const[h,m]=v.split(':').map(Number);const d=new Date();d.setHours(h,m,0,0);return d}
+function dur(min){min=Math.round(min);const h=Math.floor(min/60),m=min%60;return h?h+'시간 '+m+'분':m+'분'}
+function fillNow(id){$(id).value=hhmm(new Date())}
+fillNow('start');fillNow('nowT');
+document.querySelectorAll('[data-fill]').forEach(b=>b.onclick=()=>{fillNow(b.dataset.fill);calc()});
+
+const lapsEl=$('laps');
+[1,2,3,4,5].forEach(n=>{const b=document.createElement('button');b.textContent=n+'랩';b.onclick=()=>{$('target').value=+(n*L()).toFixed(1);calc()};lapsEl.appendChild(b)});
+function L(){return parseFloat($('lapLen').value)||23.4}
+$('target').value=+(2*23.4).toFixed(1);
+
+function setMode(m){mode=m;$('tA').classList.toggle('on',m==='A');$('tB').classList.toggle('on',m==='B');
+$('modeA').classList.toggle('hide',m!=='A');$('modeB').classList.toggle('hide',m!=='B');calc()}
+$('tA').onclick=()=>setMode('A');$('tB').onclick=()=>setMode('B');
+['target','lapLen','speed','start','done','nowT'].forEach(i=>$(i).addEventListener('input',calc));
+
+function calc(){
+  const len=L(),target=parseFloat($('target').value),v=parseFloat($('speed').value);
+  [...lapsEl.children].forEach((b,i)=>b.classList.toggle('on',Math.abs(target-(i+1)*len)<0.05));
+  const tbl=$('tbl');tbl.innerHTML='';
+  if(!(target>0)||!(v>0)){$('end').textContent='--:--';$('sub').textContent='값을 입력하세요';return}
+  let base,done=0;
+  if(mode==='A'){base=parse($('start').value)}else{base=parse($('nowT').value);done=parseFloat($('done').value)||0}
+  if(!base){$('end').textContent='--:--';$('sub').textContent='시간을 입력하세요';return}
+  const remain=Math.max(target-done,0),min=remain/v*60;
+  const end=new Date(base.getTime()+min*60000);
+  $('end').textContent=hhmm(end);
+  $('sub').textContent=mode==='A'
+    ? '총 '+target.toFixed(1)+'km · 소요 '+dur(min)
+    : '남은 '+remain.toFixed(1)+'km · 앞으로 '+dur(min);
+  const marks=[];
+  for(let i=1;i*len<target+0.001;i++)marks.push([i+'랩 통과',i*len]);
+  if(Math.abs(marks.length*len-target)>0.05)marks.push(['목표 도착',target]);
+  marks.forEach(([name,d])=>{
+    if(d<=done+0.001)return;
+    const t=new Date(base.getTime()+(d-done)/v*3600000);
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td>'+name+' <small>'+d.toFixed(1)+'km</small></td><td>'+hhmm(t)+'</td>';
+    tbl.appendChild(tr)});
+}
+calc();
+</script>
+</body>
+</html>
